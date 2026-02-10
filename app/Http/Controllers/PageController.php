@@ -14,67 +14,28 @@ class PageController extends Controller
 {
     public function home()
     {
-        $brandKey = $this->resolveBrandKey();
-        $brandProfiles = $this->brandProfiles();
-        $brandCounts = Product::query()
-            ->selectRaw('brand_key, COUNT(*) as total')
-            ->groupBy('brand_key')
-            ->pluck('total', 'brand_key');
-
         $heroProducts = Product::query()
-            ->where('brand_key', $brandKey)
             ->with('images')
             ->orderByDesc('source_created_at')
             ->take(5)
             ->get();
 
-        $newMenProducts = $this->productsFromCollection('new-arrivals', 12, ['Men'], $brandKey);
+        $newMenProducts = $this->productsFromCollection('new-arrivals', 12, ['Men']);
         if ($newMenProducts->isEmpty()) {
-            $newMenProducts = $this->productsByTags(['Men', 'New'], 12, $brandKey);
+            $newMenProducts = $this->productsByTags(['Men', 'New'], 12);
         }
         if ($newMenProducts->isEmpty()) {
-            $newMenProducts = $this->productsByTags(['Men'], 12, $brandKey);
+            $newMenProducts = $this->productsByTags(['Men'], 12);
         }
 
-        $menProducts = $this->productsFromCollection('men-all', 12, null, $brandKey);
+        $menProducts = $this->productsFromCollection('men-all', 12);
         if ($menProducts->isEmpty()) {
-            $menProducts = $this->productsByTags(['Men'], 12, $brandKey);
+            $menProducts = $this->productsByTags(['Men'], 12);
         }
 
-        $womenProducts = $this->productsFromCollection('women-all', 12, null, $brandKey);
+        $womenProducts = $this->productsFromCollection('women-all', 12);
         if ($womenProducts->isEmpty()) {
-            $womenProducts = $this->productsByTags(['Women'], 12, $brandKey);
-        }
-
-        $accessoryProducts = $this->productsFromCollection('accessories', 12, ['Accessories'], $brandKey);
-        if ($accessoryProducts->isEmpty()) {
-            $accessoryProducts = $this->productsByTags(['Accessories'], 12, $brandKey);
-        }
-
-        $brands = collect((array) config('catalog.brands', []))
-            ->filter(fn ($brand) => !empty($brand['enabled']))
-            ->map(function ($brand, $key) use ($brandProfiles, $brandCounts) {
-                $profile = $brandProfiles[$key] ?? [];
-                $fallbackCount = count($this->fallbackProductsForBrand($key));
-                $brand['key'] = $key;
-                $brand['tagline'] = $profile['tagline'] ?? 'Curated seasonal essentials for every day.';
-                $brand['tone'] = $profile['tone'] ?? 'classic';
-                $brand['count'] = (int) ($brandCounts[$key] ?? 0);
-                if ($brand['count'] === 0 && $fallbackCount > 0) {
-                    $brand['count'] = $fallbackCount;
-                }
-                return $brand;
-            })
-            ->values();
-
-        $khanabadoshProducts = collect();
-        if ($brands->pluck('key')->contains('khanabadosh')) {
-            $khanabadoshProducts = Product::query()
-                ->where('brand_key', 'khanabadosh')
-                ->with('images')
-                ->orderByDesc('source_created_at')
-                ->take(6)
-                ->get();
+            $womenProducts = $this->productsByTags(['Women'], 12);
         }
 
         return view('home', [
@@ -83,29 +44,21 @@ class PageController extends Controller
             'newMenProducts' => $newMenProducts,
             'menProducts' => $menProducts,
             'womenProducts' => $womenProducts,
-            'accessoryProducts' => $accessoryProducts,
-            'brands' => $brands,
-            'khanabadoshProducts' => $khanabadoshProducts,
-            'brandKey' => $brandKey,
-            'brandProfile' => $this->resolveBrandProfile($brandKey),
         ]);
     }
 
     public function shop(Request $request)
     {
-        $brandKey = $this->resolveBrandKey();
         $pageTitle = $request->query('title', 'Men Winter');
         $results = (int) $request->query('results', 18);
         $collectionSlug = Str::slug($pageTitle);
         $popularProducts = Product::query()
-            ->where('brand_key', $brandKey)
             ->where('is_popular', true)
             ->with('images')
             ->take(3)
             ->get();
 
         $collection = Collection::query()
-            ->where('brand_key', $brandKey)
             ->where('handle', $collectionSlug)
             ->with(['products.images'])
             ->first();
@@ -114,13 +67,12 @@ class PageController extends Controller
             $products = $collection->products;
             $results = $products->count();
         } else {
-            $products = $this->fallbackProductsForSlug($collectionSlug, $brandKey);
+            $products = $this->fallbackProductsForSlug($collectionSlug);
             $results = $products->count();
         }
 
         if ($popularProducts->isEmpty()) {
             $popularProducts = Product::query()
-                ->where('brand_key', $brandKey)
                 ->with('images')
                 ->orderByDesc('source_created_at')
                 ->take(3)
@@ -128,7 +80,7 @@ class PageController extends Controller
         }
 
         $inStockCount = $products->filter(fn ($product) => $product->available ?? true)->count();
-        $sidebarGroups = $this->resolveSidebarGroups($brandKey);
+        $sidebarGroups = $this->resolveSidebarGroups();
         $colorFilters = $this->resolveColorFilters($products);
         $colorMap = $this->mapProductColors($products);
 
@@ -143,17 +95,12 @@ class PageController extends Controller
             'popularProducts' => $popularProducts,
             'colorFilters' => $colorFilters,
             'colorMap' => $colorMap,
-            'brandKey' => $brandKey,
-            'brandProfile' => $this->resolveBrandProfile($brandKey),
         ]);
     }
 
     public function collection(string $slug)
     {
-        $brandKey = $this->resolveBrandKey();
-
         $collection = Collection::query()
-            ->where('brand_key', $brandKey)
             ->where('handle', $slug)
             ->with(['products.images'])
             ->first();
@@ -161,7 +108,6 @@ class PageController extends Controller
             $alias = $this->resolveSaleAlias($slug);
             if ($alias) {
                 $collection = Collection::query()
-                    ->where('brand_key', $brandKey)
                     ->where('handle', $alias)
                     ->with(['products.images'])
                     ->first();
@@ -171,25 +117,19 @@ class PageController extends Controller
         $pageTitle = $collection?->title ?? $this->resolveCollectionTitle($slug);
         if ($collection && $collection->products->count() > 0) {
             $products = $collection->products;
-            $filtered = $this->filterProductsBySlug($products, $slug);
-            if ($filtered->isNotEmpty()) {
-                $products = $filtered;
-            }
             $results = $products->count();
         } else {
-            $products = $this->fallbackProductsForSlug($slug, $brandKey);
+            $products = $this->fallbackProductsForSlug($slug);
             $results = $products->count();
         }
 
         $popularProducts = Product::query()
-            ->where('brand_key', $brandKey)
             ->where('is_popular', true)
             ->with('images')
             ->take(3)
             ->get();
         if ($popularProducts->isEmpty()) {
             $popularProducts = Product::query()
-                ->where('brand_key', $brandKey)
                 ->with('images')
                 ->orderByDesc('source_created_at')
                 ->take(3)
@@ -203,218 +143,28 @@ class PageController extends Controller
             'results' => $results,
             'products' => $products,
             'collectionSlug' => $slug,
-            'sidebarMen' => $this->resolveSidebarGroups($brandKey)['men'],
-            'sidebarWomen' => $this->resolveSidebarGroups($brandKey)['women'],
+            'sidebarMen' => $this->resolveSidebarGroups()['men'],
+            'sidebarWomen' => $this->resolveSidebarGroups()['women'],
             'inStockCount' => $products->filter(fn ($product) => $product->available ?? true)->count(),
             'popularProducts' => $popularProducts,
             'colorFilters' => $colorFilters,
             'colorMap' => $colorMap,
-            'brandKey' => $brandKey,
-            'brandProfile' => $this->resolveBrandProfile($brandKey),
-        ]);
-    }
-
-    public function brand(string $brand)
-    {
-        $brandKey = $this->resolveBrandKey($brand);
-        $brandLabel = $this->resolveBrandLabel($brandKey);
-
-        $products = Product::query()
-            ->where('brand_key', $brandKey)
-            ->with('images')
-            ->orderByDesc('source_created_at')
-            ->get();
-
-        if ($products->isEmpty()) {
-            $products = $this->fallbackProductsForSlug('all', $brandKey);
-        }
-
-        $popularProducts = Product::query()
-            ->where('brand_key', $brandKey)
-            ->where('is_popular', true)
-            ->with('images')
-            ->take(3)
-            ->get();
-
-        if ($popularProducts->isEmpty()) {
-            $popularProducts = Product::query()
-                ->where('brand_key', $brandKey)
-                ->with('images')
-                ->orderByDesc('source_created_at')
-                ->take(3)
-                ->get();
-        }
-
-        $sidebarGroups = $this->resolveSidebarGroups($brandKey);
-        $colorFilters = $this->resolveColorFilters($products);
-        $colorMap = $this->mapProductColors($products);
-
-        return view('shop', [
-            'pageTitle' => $brandLabel,
-            'results' => $products->count(),
-            'products' => $products,
-            'collectionSlug' => 'all',
-            'sidebarMen' => $sidebarGroups['men'],
-            'sidebarWomen' => $sidebarGroups['women'],
-            'inStockCount' => $products->filter(fn ($product) => $product->available ?? true)->count(),
-            'popularProducts' => $popularProducts,
-            'colorFilters' => $colorFilters,
-            'colorMap' => $colorMap,
-            'brandKey' => $brandKey,
-            'brandProfile' => $this->resolveBrandProfile($brandKey),
-        ]);
-    }
-
-    public function brandCollection(string $brand, string $slug)
-    {
-        $brandKey = $this->resolveBrandKey($brand);
-
-        $collection = Collection::query()
-            ->where('brand_key', $brandKey)
-            ->where('handle', $slug)
-            ->with(['products.images'])
-            ->first();
-
-        if (!$collection) {
-            $alias = $this->resolveSaleAlias($slug);
-            if ($alias) {
-                $collection = Collection::query()
-                    ->where('brand_key', $brandKey)
-                    ->where('handle', $alias)
-                    ->with(['products.images'])
-                    ->first();
-            }
-        }
-
-        $pageTitle = $collection?->title ?? $this->resolveCollectionTitle($slug);
-        if ($collection && $collection->products->count() > 0) {
-            $products = $collection->products;
-            $filtered = $this->filterProductsBySlug($products, $slug);
-            if ($filtered->isNotEmpty()) {
-                $products = $filtered;
-            }
-            $results = $products->count();
-        } else {
-            $products = $this->fallbackProductsForSlug($slug, $brandKey);
-            $results = $products->count();
-        }
-
-        $popularProducts = Product::query()
-            ->where('brand_key', $brandKey)
-            ->where('is_popular', true)
-            ->with('images')
-            ->take(3)
-            ->get();
-        if ($popularProducts->isEmpty()) {
-            $popularProducts = Product::query()
-                ->where('brand_key', $brandKey)
-                ->with('images')
-                ->orderByDesc('source_created_at')
-                ->take(3)
-                ->get();
-        }
-
-        $colorFilters = $this->resolveColorFilters($products);
-        $colorMap = $this->mapProductColors($products);
-        $sidebarGroups = $this->resolveSidebarGroups($brandKey);
-
-        return view('shop', [
-            'pageTitle' => $pageTitle,
-            'results' => $results,
-            'products' => $products,
-            'collectionSlug' => $slug,
-            'sidebarMen' => $sidebarGroups['men'],
-            'sidebarWomen' => $sidebarGroups['women'],
-            'inStockCount' => $products->filter(fn ($product) => $product->available ?? true)->count(),
-            'popularProducts' => $popularProducts,
-            'colorFilters' => $colorFilters,
-            'colorMap' => $colorMap,
-            'brandKey' => $brandKey,
-            'brandProfile' => $this->resolveBrandProfile($brandKey),
-        ]);
-    }
-
-    public function brandProduct(string $brand, string $collection, string $slug)
-    {
-        $brandKey = $this->resolveBrandKey($brand);
-
-        $collectionModel = Collection::query()
-            ->where('brand_key', $brandKey)
-            ->where('handle', $collection)
-            ->with(['products.images'])
-            ->first();
-        $productModel = Product::query()
-            ->where('brand_key', $brandKey)
-            ->where('handle', $slug)
-            ->with(['images', 'variants'])
-            ->first();
-
-        $collectionTitle = $collectionModel?->title ?? $this->resolveCollectionTitle($collection);
-        $product = $productModel
-            ?? $this->fallbackProductBySlug($brandKey, $slug)
-            ?? $this->resolveProduct($slug);
-        $colorSwatches = [];
-        if ($collectionModel && $collectionModel->products->isNotEmpty()) {
-            $palette = $this->colorPalette();
-            $patterns = $this->colorPatterns();
-            $swatchMap = [];
-
-            foreach ($collectionModel->products as $item) {
-                $keys = $this->extractColorKeysFromText($this->productColorText($item), $patterns);
-                $key = $keys[0] ?? null;
-                if (!$key || !isset($palette[$key])) {
-                    continue;
-                }
-                if (!isset($swatchMap[$key])) {
-                    $swatchMap[$key] = [
-                        'key' => $key,
-                        'label' => Str::of($key)->replace('-', ' ')->title()->value(),
-                        'value' => $palette[$key],
-                        'url' => route('brands.products.show', [
-                            'brand' => $brandKey,
-                            'collection' => $collection,
-                            'slug' => $item->handle,
-                        ]),
-                        'isActive' => $item->handle === $slug,
-                    ];
-                } elseif ($item->handle === $slug) {
-                    $swatchMap[$key]['isActive'] = true;
-                }
-            }
-
-            $colorSwatches = array_values($swatchMap);
-        }
-
-        return view('product', [
-            'pageTitle' => $productModel?->title ?? $product['name'],
-            'collectionSlug' => $collection,
-            'collectionTitle' => $collectionTitle,
-            'product' => $product,
-            'colorSwatches' => $colorSwatches,
-            'productSlug' => $slug,
-            'brandKey' => $brandKey,
         ]);
     }
 
     public function product(string $collection, string $slug)
     {
-        $brandKey = $this->resolveBrandKey();
-
         $collectionModel = Collection::query()
-            ->where('brand_key', $brandKey)
             ->where('handle', $collection)
             ->with(['products.images'])
             ->first();
         $productModel = Product::query()
-            ->where('brand_key', $brandKey)
             ->where('handle', $slug)
             ->with(['images', 'variants'])
             ->first();
 
         $collectionTitle = $collectionModel?->title ?? $this->resolveCollectionTitle($collection);
-        $product = $productModel
-            ?? $this->fallbackProductBySlug($brandKey, $slug)
-            ?? $this->resolveProduct($slug);
+        $product = $productModel ?? $this->resolveProduct($slug);
         $colorSwatches = [];
         if ($collectionModel && $collectionModel->products->isNotEmpty()) {
             $palette = $this->colorPalette();
@@ -450,7 +200,6 @@ class PageController extends Controller
             'product' => $product,
             'colorSwatches' => $colorSwatches,
             'productSlug' => $slug,
-            'brandKey' => $brandKey,
         ]);
     }
 
@@ -495,12 +244,10 @@ class PageController extends Controller
 
     public function checkout()
     {
-        $storeName = (string) (config('catalog.store.name') ?? 'Toronto Textile');
-
         return view('checkout', [
             'pageTitle' => 'Checkout',
-            'bankName' => \App\Models\Setting::getValue('bank_name', $storeName . ' Bank'),
-            'bankTitle' => \App\Models\Setting::getValue('bank_account_title', $storeName),
+            'bankName' => \App\Models\Setting::getValue('bank_name', 'Khanabadosh Bank'),
+            'bankTitle' => \App\Models\Setting::getValue('bank_account_title', 'Khanabadosh Fashion'),
             'bankAccount' => \App\Models\Setting::getValue('bank_account_number', '0001-2233-4455'),
             'bankIban' => \App\Models\Setting::getValue('bank_iban', 'PK00KB0000000000000001'),
             'bankNote' => \App\Models\Setting::getValue('bank_note', 'Send payment to the bank account and upload the transfer screenshot below.'),
@@ -544,111 +291,37 @@ class PageController extends Controller
 
     public function productsApi(Request $request): JsonResponse
     {
-        $ids = collect(explode(',', (string) $request->query('ids', '')))
-            ->map(fn ($id) => trim($id))
+        $handles = collect(explode(',', (string) $request->query('handles', '')))
+            ->map(fn ($handle) => trim($handle))
             ->filter()
             ->values();
 
-        if ($ids->isEmpty()) {
-            $handles = collect(explode(',', (string) $request->query('handles', '')))
-                ->map(fn ($handle) => trim($handle))
-                ->filter()
-                ->values();
-            $defaultBrand = $this->resolveBrandKey();
-            $ids = $handles->map(fn ($handle) => $defaultBrand . '::' . $handle);
-        }
-
-        if ($ids->isEmpty()) {
-            return response()->json(['items' => []]);
-        }
-
-        $defaultBrand = $this->resolveBrandKey();
-        $requested = $ids->map(function ($id) use ($defaultBrand) {
-            $parts = explode('::', $id, 2);
-            $brand = trim($parts[0] ?? '');
-            $handle = trim($parts[1] ?? '');
-            if ($handle === '') {
-                $handle = $brand;
-                $brand = $defaultBrand;
-            }
-
-            $brand = $brand !== '' ? $brand : $defaultBrand;
-
-            return [
-                'id' => $brand . '::' . $handle,
-                'brand' => $brand,
-                'handle' => $handle,
-            ];
-        })->filter(fn ($item) => $item['handle'] !== '');
-
-        if ($requested->isEmpty()) {
+        if ($handles->isEmpty()) {
             return response()->json(['items' => []]);
         }
 
         $products = Product::query()
             ->with('images')
-            ->where(function ($query) use ($requested) {
-                foreach ($requested as $item) {
-                    $query->orWhere(function ($subQuery) use ($item) {
-                        $subQuery->where('brand_key', $item['brand'])
-                            ->where('handle', $item['handle']);
-                    });
-                }
-            })
-            ->get();
+            ->whereIn('handle', $handles)
+            ->get()
+            ->map(function ($product) {
+                $image = optional($product->images->sortBy('position')->first())->src;
+                $priceValue = $product->effectivePrice();
+                $converted = CurrencyFormatter::convert($priceValue);
 
-        $found = $products->mapWithKeys(function ($product) {
-            return [$product->brand_key . '::' . $product->handle => true];
-        });
-
-        $items = $products->map(function ($product) use ($defaultBrand) {
-            $image = optional($product->images->sortBy('position')->first())->src;
-            $priceValue = $product->effectivePrice();
-            $converted = CurrencyFormatter::convert($priceValue);
-            $brandKey = $product->brand_key ?: $defaultBrand;
-            $collectionSlug = $brandKey === $defaultBrand ? 'men-all' : 'all';
-            $url = $brandKey === $defaultBrand
-                ? route('products.show', ['collection' => $collectionSlug, 'slug' => $product->handle])
-                : route('brands.products.show', [
-                    'brand' => $brandKey,
-                    'collection' => $collectionSlug,
-                    'slug' => $product->handle,
-                ]);
-
-            return [
-                'id' => $brandKey . '::' . $product->handle,
-                'handle' => $product->handle,
-                'brand' => $brandKey,
-                'title' => $product->title,
-                'price_value' => $converted ?? 0,
-                'price_label' => CurrencyFormatter::format($priceValue),
-                'image' => $image,
-                'url' => $url,
-                'available' => (bool) $product->available,
-            ];
-        });
-
-        $missing = $requested->filter(function ($item) use ($found) {
-            $key = $item['brand'] . '::' . $item['handle'];
-            return empty($found[$key]);
-        });
-
-        if ($missing->isNotEmpty()) {
-            $fallbackItems = [];
-            foreach ($missing as $item) {
-                $fallbackProduct = $this->fallbackProductBySlug($item['brand'], $item['handle']);
-                if (!$fallbackProduct) {
-                    continue;
-                }
-                $fallbackItems[] = $this->formatFallbackApiProduct($fallbackProduct, $item['brand'], $defaultBrand);
-            }
-            if (!empty($fallbackItems)) {
-                $items = $items->concat(collect($fallbackItems));
-            }
-        }
+                return [
+                    'handle' => $product->handle,
+                    'title' => $product->title,
+                    'price_value' => $converted ?? 0,
+                    'price_label' => CurrencyFormatter::format($priceValue),
+                    'image' => $image,
+                    'url' => route('products.show', ['collection' => 'men-all', 'slug' => $product->handle]),
+                    'available' => (bool) $product->available,
+                ];
+            });
 
         return response()->json([
-            'items' => $items->values(),
+            'items' => $products,
             'currency' => CurrencyFormatter::currency(),
             'symbol' => CurrencyFormatter::symbol(),
         ]);
@@ -657,12 +330,10 @@ class PageController extends Controller
     public function policy(Request $request)
     {
         $pageTitle = $request->query('title', 'Policies');
-        $storeName = (string) (config('catalog.store.name') ?? 'Toronto Textile');
-        $storeLabel = $storeName . ' Canada';
 
         $policyMap = [
             'Policies' => [
-                'intro' => $storeLabel . ' shares details about shipping, returns, privacy, and terms. Please choose a policy from the menu to read full information.',
+                'intro' => 'Khanabadosh Fashion Canada shares details about shipping, returns, privacy, and terms. Please choose a policy from the menu to read full information.',
                 'sections' => [
                     [
                         'title' => 'Quick Links',
@@ -677,7 +348,7 @@ class PageController extends Controller
                 ],
             ],
             'Shipping Policy' => [
-                'intro' => $storeLabel . ' processes and ships orders with care. Shipping rates and delivery timelines are shown at checkout.',
+                'intro' => 'Khanabadosh Fashion Canada processes and ships orders with care. Shipping rates and delivery timelines are shown at checkout.',
                 'sections' => [
                     [
                         'title' => 'Order Processing',
@@ -703,7 +374,7 @@ class PageController extends Controller
                 ],
             ],
             'Exchange & Return Policy' => [
-                'intro' => $storeLabel . ' accepts returns and exchanges with a simple process.',
+                'intro' => 'Khanabadosh Fashion Canada accepts returns and exchanges with a simple process.',
                 'sections' => [
                     [
                         'title' => 'Return Window',
@@ -729,7 +400,7 @@ class PageController extends Controller
                 ],
             ],
             'FAQs' => [
-                'intro' => 'Find quick answers from ' . $storeLabel . ' below.',
+                'intro' => 'Find quick answers from Khanabadosh Fashion Canada below.',
                 'sections' => [
                     [
                         'title' => 'Orders',
@@ -755,7 +426,7 @@ class PageController extends Controller
                 ],
             ],
             'Terms & Conditions' => [
-                'intro' => 'By using the ' . $storeLabel . ' website, you agree to the following terms.',
+                'intro' => 'By using the Khanabadosh Fashion Canada website, you agree to the following terms.',
                 'sections' => [
                     [
                         'title' => 'Use of Site',
@@ -774,14 +445,14 @@ class PageController extends Controller
                     [
                         'title' => 'Liability',
                         'items' => [
-                            $storeLabel . ' is not liable for indirect damages.',
+                            'Khanabadosh Fashion Canada is not liable for indirect damages.',
                             'Our maximum liability is limited to the purchase value.',
                         ],
                     ],
                 ],
             ],
             'Privacy Policy' => [
-                'intro' => $storeLabel . ' respects your privacy and keeps your data secure.',
+                'intro' => 'Khanabadosh Fashion Canada respects your privacy and keeps your data secure.',
                 'sections' => [
                     [
                         'title' => 'Information We Collect',
@@ -827,800 +498,54 @@ class PageController extends Controller
     private function buildProducts(int $results): array
     {
         $baseProducts = [
-            ['name' => 'Arctic Parka', 'slug' => 'arctic-parka', 'price' => 249],
-            ['name' => 'Maple Knit Beanie', 'slug' => 'maple-knit-beanie', 'price' => 29],
-            ['name' => 'Northern Trail Hoodie', 'slug' => 'northern-trail-hoodie', 'price' => 69],
-            ['name' => 'Lakeside Denim Jacket', 'slug' => 'lakeside-denim-jacket', 'price' => 89],
-            ['name' => 'Evergreen Flannel', 'slug' => 'evergreen-flannel', 'price' => 59],
-            ['name' => 'Riverstone Boots', 'slug' => 'riverstone-boots', 'price' => 129],
-            ['name' => 'Aurora Puffer Vest', 'slug' => 'aurora-puffer-vest', 'price' => 119],
-            ['name' => 'Alpine Wool Scarf', 'slug' => 'alpine-wool-scarf', 'price' => 35],
-            ['name' => 'City Runner Sneakers', 'slug' => 'city-runner-sneakers', 'price' => 109],
-            ['name' => 'Heritage Leather Belt', 'slug' => 'heritage-leather-belt', 'price' => 39],
-            ['name' => 'Polar Sunglasses', 'slug' => 'polar-sunglasses', 'price' => 49],
-            ['name' => 'Compass Watch', 'slug' => 'compass-watch', 'price' => 149],
-            ['name' => 'Daily Tote Bag', 'slug' => 'daily-tote-bag', 'price' => 54],
-            ['name' => 'Baby Fleece Onesie', 'slug' => 'baby-fleece-onesie', 'price' => 34],
-            ['name' => 'Kids Adventure Jacket', 'slug' => 'kids-adventure-jacket', 'price' => 79],
-            ['name' => 'Trail Cap', 'slug' => 'trail-cap', 'price' => 24],
-            ['name' => 'Harbor Rain Shell', 'slug' => 'harbor-rain-shell', 'price' => 139],
-            ['name' => 'Studio Leggings', 'slug' => 'studio-leggings', 'price' => 59],
+            ['name' => 'Ash Grey', 'slug' => 'ash-grey', 'price' => 4290],
+            ['name' => 'Dove Brown', 'slug' => 'dove-brown', 'price' => 4290],
+            ['name' => 'Charcoal Grey', 'slug' => 'charcoal-grey', 'price' => 4290],
+            ['name' => 'Off White', 'slug' => 'off-white', 'price' => 4290],
+            ['name' => 'Moss', 'slug' => 'moss', 'price' => 4290],
+            ['name' => 'Navy Blue', 'slug' => 'navy-blue', 'price' => 4290],
+            ['name' => 'Slate', 'slug' => 'slate', 'price' => 4290],
+            ['name' => 'Forest Green', 'slug' => 'forest-green', 'price' => 4290],
+            ['name' => 'Dark Grey', 'slug' => 'dark-grey', 'price' => 4290],
+            ['name' => 'Steel', 'slug' => 'steel', 'price' => 4290],
+            ['name' => 'Fawn Cream', 'slug' => 'fawn-cream', 'price' => 4290],
+            ['name' => 'Dust Grey', 'slug' => 'dust-grey', 'price' => 4290],
+            ['name' => 'Deep Navy', 'slug' => 'deep-navy', 'price' => 4290],
+            ['name' => 'Black', 'slug' => 'black', 'price' => 4290],
+            ['name' => 'Light Grey', 'slug' => 'light-grey', 'price' => 4290],
+            ['name' => 'Stone', 'slug' => 'stone', 'price' => 4290],
+            ['name' => 'Peanut Brown', 'slug' => 'peanut-brown', 'price' => 4290],
+            ['name' => 'Olive', 'slug' => 'olive', 'price' => 4290],
         ];
 
         $products = [];
         if ($results > 0) {
-            $count = count($baseProducts);
             for ($i = 0; $i < $results; $i++) {
-                $base = $baseProducts[$i % $count];
-                $slug = $base['slug'] ?? Str::slug($base['name'] ?? 'product');
-                $seed = 'fallback-' . $slug . '-' . ($i + 1);
-                $gallery = $this->placeholderGallery($seed, 2);
-
-                $products[] = array_merge($base, [
-                    'slug' => $slug,
-                    'sku' => 'FB-' . strtoupper(Str::of($slug)->replace('-', '')->limit(6, '')->value()),
-                    'description' => $base['description'] ?? 'Classic winter fabric designed for comfort and durability.',
-                    'details' => $base['details'] ?? 'Unstitched • 4.0m fabric • Season: Winter • Care: Dry clean recommended.',
-                    'gallery' => $gallery,
-                    'image' => $gallery[0]['src'] ?? null,
-                    'alt_image' => $gallery[1]['src'] ?? null,
-                    'created_at' => $base['created_at'] ?? '2026-01-01',
-                ]);
+                $products[] = $baseProducts[$i % count($baseProducts)];
             }
         }
 
         return $products;
     }
 
-    private function placeholderImage(string $seed, int $width = 900, int $height = 1200): string
-    {
-        return "https://picsum.photos/seed/{$seed}/{$width}/{$height}";
-    }
-
-    private function placeholderGallery(string $seed, int $count = 2): array
-    {
-        $gallery = [];
-        for ($i = 1; $i <= $count; $i++) {
-            $gallery[] = ['src' => $this->placeholderImage($seed . '-' . $i)];
-        }
-
-        return $gallery;
-    }
-
-    private function fallbackCatalogs(): array
-    {
-        static $catalogs = null;
-        if ($catalogs !== null) {
-            return $catalogs;
-        }
-
-        $catalogs = [
-            'khanabadosh' => $this->hydrateFallbackProducts([
-                [
-                    'name' => 'Desert Active Set',
-                    'slug' => 'desert-active-set',
-                    'price' => 3890,
-                    'sku' => 'KB-DA-01',
-                    'product_type' => 'Activewear',
-                    'tags' => 'Men, Activewear, New',
-                    'description' => 'Breathable performance set with soft stretch and clean seams.',
-                    'details' => 'Performance blend • Two-piece • Easy care.',
-                    'created_at' => '2026-01-16',
-                ],
-                [
-                    'name' => 'Heritage Track Jacket',
-                    'slug' => 'heritage-track-jacket',
-                    'price' => 4590,
-                    'compare_at_price' => 5290,
-                    'sku' => 'KB-HTJ-02',
-                    'product_type' => 'Outerwear',
-                    'tags' => 'Men, Outerwear, Sale',
-                    'description' => 'Structured track jacket with warm lining and tonal zipper.',
-                    'details' => 'Brushed lining • Regular fit.',
-                    'created_at' => '2026-01-14',
-                ],
-                [
-                    'name' => 'Sahara Cap',
-                    'slug' => 'sahara-cap',
-                    'price' => 990,
-                    'sku' => 'KB-SC-03',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Caps',
-                    'description' => 'Soft crown cap with embroidered logo.',
-                    'details' => 'Cotton twill • Adjustable strap.',
-                    'created_at' => '2026-01-12',
-                ],
-                [
-                    'name' => 'Khanabadosh Scarf',
-                    'slug' => 'khanabadosh-scarf',
-                    'price' => 1390,
-                    'sku' => 'KB-KS-04',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Scarves',
-                    'description' => 'Warm woven scarf with soft hand feel.',
-                    'details' => 'Wool blend • 180 x 70 cm.',
-                    'created_at' => '2026-01-10',
-                ],
-                [
-                    'name' => 'Nomad Tote',
-                    'slug' => 'nomad-tote',
-                    'price' => 2190,
-                    'sku' => 'KB-NT-05',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Bags',
-                    'description' => 'Structured tote with stitched handles and inner pocket.',
-                    'details' => 'Canvas • Magnetic closure.',
-                    'created_at' => '2026-01-08',
-                ],
-                [
-                    'name' => 'Dawn Belt',
-                    'slug' => 'dawn-belt',
-                    'price' => 1190,
-                    'sku' => 'KB-DB-06',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Belts',
-                    'description' => 'Clean leather belt with matte buckle.',
-                    'details' => 'Leather • Adjustable.',
-                    'created_at' => '2026-01-06',
-                ],
-            ], 'khanabadosh'),
-            'demo-brand' => $this->hydrateFallbackProducts([
-                [
-                    'name' => 'Cloudline Hoodie',
-                    'slug' => 'cloudline-hoodie',
-                    'price' => 3290,
-                    'compare_at_price' => 3890,
-                    'sku' => 'SV-CLH-01',
-                    'product_type' => 'Activewear',
-                    'tags' => 'Men, Activewear, New',
-                    'description' => 'Brushed fleece hoodie with a relaxed drape and soft hand feel.',
-                    'details' => 'Fleece • Relaxed fit • Rib cuffs • Care: Machine wash cold.',
-                    'created_at' => '2026-01-18',
-                ],
-                [
-                    'name' => 'Metro Knit Set',
-                    'slug' => 'metro-knit-set',
-                    'price' => 4490,
-                    'sku' => 'SV-MKS-02',
-                    'product_type' => 'Women',
-                    'tags' => 'Women, Knitwear, New',
-                    'description' => 'Fine-gauge knit co-ord with a smooth, studio-ready finish.',
-                    'details' => 'Viscose blend • Slim fit • Two-piece set.',
-                    'created_at' => '2026-01-16',
-                ],
-                [
-                    'name' => 'Signal Field Jacket',
-                    'slug' => 'signal-field-jacket',
-                    'price' => 5890,
-                    'compare_at_price' => 6990,
-                    'sku' => 'SV-SFJ-03',
-                    'product_type' => 'Outerwear',
-                    'tags' => 'Men, Outerwear, Sale',
-                    'description' => 'Structured field jacket with wind-block lining and matte hardware.',
-                    'details' => 'Water resistant • Utility pockets • Care: Spot clean.',
-                    'created_at' => '2026-01-12',
-                ],
-                [
-                    'name' => 'Drift Cargo',
-                    'slug' => 'drift-cargo',
-                    'price' => 3790,
-                    'sku' => 'SV-DC-04',
-                    'product_type' => 'Men',
-                    'tags' => 'Men, Casual',
-                    'description' => 'Lightweight cargo pant with clean seams and tailored taper.',
-                    'details' => 'Cotton twill • Tapered leg • Mid-rise.',
-                    'created_at' => '2026-01-10',
-                ],
-                [
-                    'name' => 'Canvas Weekender',
-                    'slug' => 'canvas-weekender',
-                    'price' => 2690,
-                    'sku' => 'SV-CW-05',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Bags, New',
-                    'description' => 'Structured canvas duffle built for studio-to-street travel.',
-                    'details' => 'Canvas • Zip top • Interior pocket.',
-                    'created_at' => '2026-01-14',
-                ],
-                [
-                    'name' => 'Pulse Sneakers',
-                    'slug' => 'pulse-sneakers',
-                    'price' => 4990,
-                    'sku' => 'SV-PS-06',
-                    'product_type' => 'Footwear',
-                    'tags' => 'Men, Women, Footwear',
-                    'description' => 'Chunky knit sneaker with cushioned midsole and matte laces.',
-                    'details' => 'Knit upper • EVA sole • True to size.',
-                    'created_at' => '2026-01-08',
-                ],
-                [
-                    'name' => 'Studio Cap',
-                    'slug' => 'studio-cap',
-                    'price' => 1190,
-                    'sku' => 'SV-SC-07',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Caps, New',
-                    'description' => 'Minimal cap with tonal stitching and clean crown.',
-                    'details' => 'Cotton twill • Adjustable strap.',
-                    'created_at' => '2026-01-05',
-                ],
-                [
-                    'name' => 'Monochrome Watch',
-                    'slug' => 'monochrome-watch',
-                    'price' => 2890,
-                    'sku' => 'SV-MW-08',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Watches',
-                    'description' => 'Matte dial watch with a brushed metal strap.',
-                    'details' => 'Quartz • 40mm case.',
-                    'created_at' => '2026-01-04',
-                ],
-                [
-                    'name' => 'City Crossbody',
-                    'slug' => 'city-crossbody',
-                    'price' => 2190,
-                    'sku' => 'SV-CC-09',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Bags',
-                    'description' => 'Compact crossbody for everyday carry with zip top.',
-                    'details' => 'Nylon • Adjustable strap.',
-                    'created_at' => '2026-01-03',
-                ],
-            ], 'demo-brand'),
-            'northline' => $this->hydrateFallbackProducts([
-                [
-                    'name' => 'Summit Parka',
-                    'slug' => 'summit-parka',
-                    'price' => 7990,
-                    'compare_at_price' => 8990,
-                    'sku' => 'NL-SP-01',
-                    'product_type' => 'Outerwear',
-                    'tags' => 'Men, Outerwear, Winter, Sale',
-                    'description' => 'Down-filled parka built for deep cold and icy winds.',
-                    'details' => 'Insulated • Storm hood • Care: Dry clean.',
-                    'created_at' => '2026-01-20',
-                ],
-                [
-                    'name' => 'Glacier Fleece',
-                    'slug' => 'glacier-fleece',
-                    'price' => 2890,
-                    'sku' => 'NL-GF-02',
-                    'product_type' => 'Men',
-                    'tags' => 'Men, Winter',
-                    'description' => 'Midweight fleece with clean piping and thermal lining.',
-                    'details' => 'Fleece • Regular fit • Zip neck.',
-                    'created_at' => '2026-01-17',
-                ],
-                [
-                    'name' => 'Ridge Shell Jacket',
-                    'slug' => 'ridge-shell-jacket',
-                    'price' => 5590,
-                    'sku' => 'NL-RSJ-03',
-                    'product_type' => 'Outerwear',
-                    'tags' => 'Women, Outerwear',
-                    'description' => 'Seam-sealed shell for wet days with breathable lining.',
-                    'details' => 'Waterproof • Vent panels • Packable hood.',
-                    'created_at' => '2026-01-15',
-                ],
-                [
-                    'name' => 'Tundra Boots',
-                    'slug' => 'tundra-boots',
-                    'price' => 6390,
-                    'sku' => 'NL-TB-04',
-                    'product_type' => 'Footwear',
-                    'tags' => 'Men, Women, Footwear',
-                    'description' => 'Insulated boots with grippy sole for snow and slush.',
-                    'details' => 'Thermal lining • Rubber sole • True to size.',
-                    'created_at' => '2026-01-11',
-                ],
-                [
-                    'name' => 'Everpine Beanie',
-                    'slug' => 'everpine-beanie',
-                    'price' => 1390,
-                    'sku' => 'NL-EB-05',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Winter',
-                    'description' => 'Ribbed knit beanie with a soft, warm finish.',
-                    'details' => 'Wool blend • One size.',
-                    'created_at' => '2026-01-09',
-                ],
-                [
-                    'name' => 'Trail Harness Bag',
-                    'slug' => 'trail-harness-bag',
-                    'price' => 2490,
-                    'sku' => 'NL-THB-06',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Bags',
-                    'description' => 'Compact crossbody bag with utility straps and matte buckles.',
-                    'details' => 'Nylon • Adjustable strap • Interior zip.',
-                    'created_at' => '2026-01-07',
-                ],
-                [
-                    'name' => 'Polar Sunglasses',
-                    'slug' => 'polar-sunglasses',
-                    'price' => 1590,
-                    'sku' => 'NL-PS-07',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Glasses',
-                    'description' => 'UV-protective frames with cold-weather lenses.',
-                    'details' => 'UV400 • Matte frame.',
-                    'created_at' => '2026-01-06',
-                ],
-                [
-                    'name' => 'Summit Gloves',
-                    'slug' => 'summit-gloves',
-                    'price' => 1290,
-                    'sku' => 'NL-SG-08',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Winter',
-                    'description' => 'Insulated gloves with grip-textured palms.',
-                    'details' => 'Thermal lining • Touchscreen tips.',
-                    'created_at' => '2026-01-05',
-                ],
-                [
-                    'name' => 'Base Camp Cap',
-                    'slug' => 'base-camp-cap',
-                    'price' => 990,
-                    'sku' => 'NL-BCC-09',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Caps',
-                    'description' => 'Lightweight cap with a weather-ready finish.',
-                    'details' => 'Ripstop • Adjustable strap.',
-                    'created_at' => '2026-01-02',
-                ],
-                [
-                    'name' => 'Alpine Training Set',
-                    'slug' => 'alpine-training-set',
-                    'price' => 3490,
-                    'sku' => 'NL-ATS-10',
-                    'product_type' => 'Activewear',
-                    'tags' => 'Men, Activewear',
-                    'description' => 'Lightweight training set built for cold-weather runs.',
-                    'details' => 'Thermal knit • Two-piece.',
-                    'created_at' => '2026-01-01',
-                ],
-            ], 'northline'),
-            'harbour-loom' => $this->hydrateFallbackProducts([
-                [
-                    'name' => 'Coast Linen Shirt',
-                    'slug' => 'coast-linen-shirt',
-                    'price' => 3190,
-                    'sku' => 'HL-CLS-01',
-                    'product_type' => 'Men',
-                    'tags' => 'Men, Linen, New',
-                    'description' => 'Breathable linen shirt with a relaxed coastal silhouette.',
-                    'details' => '100% linen • Relaxed fit • Button front.',
-                    'created_at' => '2026-01-19',
-                ],
-                [
-                    'name' => 'Mariner Chino',
-                    'slug' => 'mariner-chino',
-                    'price' => 3590,
-                    'sku' => 'HL-MC-02',
-                    'product_type' => 'Men',
-                    'tags' => 'Men, Casual',
-                    'description' => 'Clean chino with soft stretch and tapered ankle.',
-                    'details' => 'Cotton stretch • Tapered leg.',
-                    'created_at' => '2026-01-13',
-                ],
-                [
-                    'name' => 'Harbor Knit Cardigan',
-                    'slug' => 'harbor-knit-cardigan',
-                    'price' => 4390,
-                    'sku' => 'HL-HKC-03',
-                    'product_type' => 'Women',
-                    'tags' => 'Women, Knitwear',
-                    'description' => 'Soft knit cardigan with matte buttons and deep pockets.',
-                    'details' => 'Acrylic blend • Midweight.',
-                    'created_at' => '2026-01-12',
-                ],
-                [
-                    'name' => 'Bay Shawl',
-                    'slug' => 'bay-shawl',
-                    'price' => 1890,
-                    'sku' => 'HL-BS-04',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Scarves',
-                    'description' => 'Lightweight shawl in muted coastal tones.',
-                    'details' => 'Woven blend • 180 x 70 cm.',
-                    'created_at' => '2026-01-10',
-                ],
-                [
-                    'name' => 'Saltair Tote',
-                    'slug' => 'saltair-tote',
-                    'price' => 2290,
-                    'sku' => 'HL-ST-05',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Bags, New',
-                    'description' => 'Structured tote with woven texture and contrast handles.',
-                    'details' => 'Canvas • Interior pocket • Magnetic snap.',
-                    'created_at' => '2026-01-08',
-                ],
-                [
-                    'name' => 'Drift Sundress',
-                    'slug' => 'drift-sundress',
-                    'price' => 3990,
-                    'sku' => 'HL-DS-06',
-                    'product_type' => 'Women',
-                    'tags' => 'Women, Linen',
-                    'description' => 'Flowing sundress with airy linen and a soft waist tie.',
-                    'details' => 'Linen blend • Midi length.',
-                    'created_at' => '2026-01-06',
-                ],
-                [
-                    'name' => 'Reef Straw Hat',
-                    'slug' => 'reef-straw-hat',
-                    'price' => 1490,
-                    'sku' => 'HL-RSH-07',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Caps',
-                    'description' => 'Breezy straw hat with a soft woven band.',
-                    'details' => 'Straw weave • One size.',
-                    'created_at' => '2026-01-05',
-                ],
-                [
-                    'name' => 'Lagoon Sunglasses',
-                    'slug' => 'lagoon-sunglasses',
-                    'price' => 1690,
-                    'sku' => 'HL-LS-08',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Glasses',
-                    'description' => 'Tortoise-shell frames with ocean tint lenses.',
-                    'details' => 'UV400 • Lightweight.',
-                    'created_at' => '2026-01-04',
-                ],
-                [
-                    'name' => 'Cove Belt',
-                    'slug' => 'cove-belt',
-                    'price' => 1190,
-                    'sku' => 'HL-CB-09',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Belts',
-                    'description' => 'Soft leather belt with brushed buckle.',
-                    'details' => 'Leather • Adjustable.',
-                    'created_at' => '2026-01-03',
-                ],
-                [
-                    'name' => 'Harbor Flow Set',
-                    'slug' => 'harbor-flow-set',
-                    'price' => 3190,
-                    'sku' => 'HL-HFS-10',
-                    'product_type' => 'Activewear',
-                    'tags' => 'Women, Activewear',
-                    'description' => 'Flowy lounge set with breathable knit texture.',
-                    'details' => 'Modal blend • Two-piece.',
-                    'created_at' => '2026-01-02',
-                ],
-            ], 'harbour-loom'),
-            'sable-atelier' => $this->hydrateFallbackProducts([
-                [
-                    'name' => 'Dune Wrap Blazer',
-                    'slug' => 'dune-wrap-blazer',
-                    'price' => 6690,
-                    'sku' => 'SA-DWB-01',
-                    'product_type' => 'Women',
-                    'tags' => 'Women, Outerwear, New',
-                    'description' => 'Soft-structure blazer with a wrap waist and matte belt.',
-                    'details' => 'Wool blend • Adjustable tie • Lined.',
-                    'created_at' => '2026-01-20',
-                ],
-                [
-                    'name' => 'Mirage Linen Suit',
-                    'slug' => 'mirage-linen-suit',
-                    'price' => 7990,
-                    'sku' => 'SA-MLS-02',
-                    'product_type' => 'Men',
-                    'tags' => 'Men, Linen',
-                    'description' => 'Lightweight suit in airy linen with a clean drape.',
-                    'details' => 'Linen • Two-piece • Tailored fit.',
-                    'created_at' => '2026-01-18',
-                ],
-                [
-                    'name' => 'Saffron Slip Dress',
-                    'slug' => 'saffron-slip-dress',
-                    'price' => 4590,
-                    'sku' => 'SA-SSD-03',
-                    'product_type' => 'Women',
-                    'tags' => 'Women, New',
-                    'description' => 'Silky slip dress with a soft sheen and minimalist cut.',
-                    'details' => 'Satin blend • Adjustable straps.',
-                    'created_at' => '2026-01-14',
-                ],
-                [
-                    'name' => 'Oasis Lounge Set',
-                    'slug' => 'oasis-lounge-set',
-                    'price' => 3490,
-                    'sku' => 'SA-OLS-04',
-                    'product_type' => 'Women',
-                    'tags' => 'Women, Activewear',
-                    'description' => 'Breathable lounge set with a fluid, draped silhouette.',
-                    'details' => 'Modal blend • Two-piece.',
-                    'created_at' => '2026-01-12',
-                ],
-                [
-                    'name' => 'Amber Crossbody',
-                    'slug' => 'amber-crossbody',
-                    'price' => 2790,
-                    'sku' => 'SA-AC-05',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Bags',
-                    'description' => 'Minimal crossbody with a structured silhouette and warm tone.',
-                    'details' => 'Vegan leather • Magnetic flap.',
-                    'created_at' => '2026-01-09',
-                ],
-                [
-                    'name' => 'Dune Silk Scarf',
-                    'slug' => 'dune-silk-scarf',
-                    'price' => 1890,
-                    'sku' => 'SA-DSS-06',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Scarves, New',
-                    'description' => 'Silk scarf with soft gradient tones and hand-rolled edges.',
-                    'details' => '100% silk • 90 x 90 cm.',
-                    'created_at' => '2026-01-07',
-                ],
-                [
-                    'name' => 'Atelier Clutch',
-                    'slug' => 'atelier-clutch',
-                    'price' => 2590,
-                    'sku' => 'SA-AC-07',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Bags',
-                    'description' => 'Structured clutch with matte hardware and clean edges.',
-                    'details' => 'Vegan leather • Magnetic closure.',
-                    'created_at' => '2026-01-06',
-                ],
-                [
-                    'name' => 'Solstice Belt',
-                    'slug' => 'solstice-belt',
-                    'price' => 1390,
-                    'sku' => 'SA-SB-08',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Belts',
-                    'description' => 'Minimal belt with soft-grain finish.',
-                    'details' => 'Leatherette • Adjustable.',
-                    'created_at' => '2026-01-05',
-                ],
-                [
-                    'name' => 'Marble Watch',
-                    'slug' => 'marble-watch',
-                    'price' => 3190,
-                    'sku' => 'SA-MW-09',
-                    'product_type' => 'Accessories',
-                    'tags' => 'Accessories, Watches',
-                    'description' => 'Clean dial watch with marble-inspired face.',
-                    'details' => 'Quartz • 38mm case.',
-                    'created_at' => '2026-01-04',
-                ],
-            ], 'sable-atelier'),
-        ];
-
-        return $catalogs;
-    }
-
-    private function hydrateFallbackProducts(array $products, string $brandKey): array
-    {
-        foreach ($products as $index => $product) {
-            $slug = $product['slug'] ?? Str::slug($product['name'] ?? 'product');
-            $seed = $brandKey . '-' . $slug;
-            $gallery = $product['gallery'] ?? $this->placeholderGallery($seed, 2);
-
-            $products[$index] = array_merge($product, [
-                'slug' => $slug,
-                'price' => isset($product['price']) ? (float) $product['price'] : 0,
-                'compare_at_price' => isset($product['compare_at_price']) ? (float) $product['compare_at_price'] : null,
-                'gallery' => $gallery,
-                'image' => $product['image'] ?? ($gallery[0]['src'] ?? null),
-                'alt_image' => $product['alt_image'] ?? ($gallery[1]['src'] ?? null),
-                'created_at' => $product['created_at'] ?? '2026-01-01',
-                'tags' => $product['tags'] ?? '',
-                'brand' => $brandKey,
-            ]);
-        }
-
-        return $products;
-    }
-
-    private function fallbackProductsForBrand(?string $brandKey): array
-    {
-        if (!$brandKey) {
-            return [];
-        }
-
-        $catalogs = $this->fallbackCatalogs();
-
-        return $catalogs[$brandKey] ?? [];
-    }
-
-    private function fallbackProductBySlug(string $brandKey, string $slug): ?array
-    {
-        $products = $this->fallbackProductsForBrand($brandKey);
-        if (empty($products)) {
-            return null;
-        }
-
-        foreach ($products as $product) {
-            $productSlug = $product['slug'] ?? Str::slug($product['name'] ?? '');
-            if ($productSlug === $slug) {
-                return $product;
-            }
-        }
-
-        return null;
-    }
-
-    private function filterFallbackProductsBySlug(array $products, string $slug): array
-    {
-        if (empty($products)) {
-            return [];
-        }
-
-        $slugLower = strtolower($slug);
-        if (Str::contains($slugLower, 'sale')) {
-            $saleProducts = array_filter($products, function ($product) {
-                $price = (float) ($product['price'] ?? 0);
-                $compare = (float) ($product['compare_at_price'] ?? 0);
-                if ($compare > 0 && $compare > $price) {
-                    return true;
-                }
-                $tags = strtolower((string) ($product['tags'] ?? ''));
-                return str_contains($tags, 'sale');
-            });
-
-            if (!empty($saleProducts)) {
-                return array_values($saleProducts);
-            }
-        }
-
-        $tagMap = [
-            'men-all' => ['Men'],
-            'men-winter' => ['Men', 'Winter'],
-            'women-all' => ['Women'],
-            'women-sale' => ['Women'],
-            'men-sale' => ['Men'],
-            'winter25' => ['Winter'],
-            '11-11-sale' => ['New'],
-            '11-11-sale-men' => ['Men'],
-            '11-11-sale-women' => ['Women'],
-            '12-12-sale' => ['New'],
-            '12-12-sale-men' => ['Men'],
-            '12-12-sale-women' => ['Women'],
-            'outerwear' => ['Outerwear'],
-            'activewear' => ['Activewear'],
-            'accessories' => ['Accessories'],
-            'caps' => ['Caps', 'Cap', 'Accessories'],
-            'glasses' => ['Glasses', 'Sunglasses', 'Eyewear'],
-            'watches' => ['Watches', 'Watch'],
-            'bags' => ['Bags', 'Bag'],
-            'scarves' => ['Scarves', 'Scarf'],
-            'belts' => ['Belts', 'Belt'],
-            'kids-baby' => ['Kids', 'Baby'],
-            'baby-clothing' => ['Baby'],
-            'home-textiles' => ['Home', 'Textiles', 'Bedding'],
-        ];
-
-        $tags = $tagMap[$slug] ?? [];
-        if (empty($tags)) {
-            if (str_contains($slugLower, 'women')) {
-                $tags = ['Women'];
-            } elseif (str_contains($slugLower, 'men')) {
-                $tags = ['Men'];
-            }
-        }
-
-        if (empty($tags)) {
-            return [];
-        }
-
-        $filtered = array_filter($products, function ($product) use ($tags) {
-            $productTags = collect(explode(',', (string) ($product['tags'] ?? '')))
-                ->map(fn ($tag) => strtolower(trim($tag)))
-                ->filter()
-                ->values();
-
-            foreach ($tags as $tag) {
-                if (!$productTags->contains(strtolower($tag))) {
-                    return false;
-                }
-            }
-
-            return true;
-        });
-
-        return array_values($filtered);
-    }
-
-    private function formatFallbackApiProduct(array $product, string $brandKey, string $defaultBrand): array
-    {
-        $slug = $product['slug'] ?? Str::slug($product['name'] ?? 'product');
-        $image = $product['image'] ?? data_get($product, 'gallery.0.src');
-        $priceValue = (float) ($product['price'] ?? 0);
-        $converted = CurrencyFormatter::convert($priceValue);
-        $collectionSlug = $brandKey === $defaultBrand ? 'men-all' : 'all';
-        $url = $brandKey === $defaultBrand
-            ? route('products.show', ['collection' => $collectionSlug, 'slug' => $slug])
-            : route('brands.products.show', [
-                'brand' => $brandKey,
-                'collection' => $collectionSlug,
-                'slug' => $slug,
-            ]);
-
-        return [
-            'id' => $brandKey . '::' . $slug,
-            'handle' => $slug,
-            'brand' => $brandKey,
-            'title' => $product['name'] ?? Str::of($slug)->replace('-', ' ')->title()->value(),
-            'price_value' => $converted ?? 0,
-            'price_label' => CurrencyFormatter::format($priceValue),
-            'image' => $image,
-            'url' => $url,
-            'available' => (bool) ($product['available'] ?? true),
-        ];
-    }
-
-    private function fallbackProductsForSlug(string $slug, ?string $brandKey = null)
+    private function fallbackProductsForSlug(string $slug)
     {
         $products = Product::query()
             ->with('images')
-            ->when($brandKey, function ($query) use ($brandKey) {
-                $query->where('brand_key', $brandKey);
-            })
             ->orderBy('id')
             ->get();
 
         if ($products->isNotEmpty()) {
             $filtered = $this->filterProductsBySlug($products, $slug);
 
-            if ($filtered->isNotEmpty()) {
-                return $filtered;
-            }
-
-            if ($this->isCategorySlug($slug)) {
-                $fallbackProducts = $this->fallbackProductsForBrand($brandKey);
-                if (!empty($fallbackProducts)) {
-                    $fallbackFiltered = $this->filterFallbackProductsBySlug($fallbackProducts, $slug);
-                    return collect(!empty($fallbackFiltered) ? $fallbackFiltered : $fallbackProducts);
-                }
-            }
-
-            return $products;
-        }
-
-        $fallbackProducts = $this->fallbackProductsForBrand($brandKey);
-        if (!empty($fallbackProducts)) {
-            $filtered = $this->filterFallbackProductsBySlug($fallbackProducts, $slug);
-
-            return collect(!empty($filtered) ? $filtered : $fallbackProducts);
+            return $filtered->isNotEmpty() ? $filtered : $products;
         }
 
         return collect($this->buildProducts(18));
     }
 
-    private function isCategorySlug(string $slug): bool
-    {
-        $primary = collect(config('catalog.categories.primary', []))
-            ->pluck('slug')
-            ->filter()
-            ->all();
-        $accessories = collect(config('catalog.categories.accessories', []))
-            ->pluck('slug')
-            ->filter()
-            ->all();
-
-        if ($slug === 'accessories') {
-            return true;
-        }
-
-        return in_array($slug, $primary, true) || in_array($slug, $accessories, true);
-    }
-
     private function filterProductsBySlug($products, string $slug)
     {
-        $saleProducts = $this->filterSaleProducts($products, $slug);
-        if ($saleProducts->isNotEmpty()) {
-            return $saleProducts;
-        }
-
         $tagMap = [
             'men-all' => ['Men'],
             'men-winter' => ['Men', 'Winter'],
@@ -1636,30 +561,9 @@ class PageController extends Controller
             '12-12-sale-women' => ['Women'],
             'peridot' => ['Peridot'],
             'coral' => ['Coral'],
-            'outerwear' => ['Outerwear', 'Jackets', 'Coats'],
-            'activewear' => ['Activewear', 'Athleisure'],
-            'accessories' => ['Accessories'],
-            'caps' => ['Caps', 'Cap', 'Accessories'],
-            'glasses' => ['Glasses', 'Sunglasses', 'Eyewear'],
-            'watches' => ['Watches', 'Watch'],
-            'bags' => ['Bags', 'Bag'],
-            'scarves' => ['Scarves', 'Scarf'],
-            'belts' => ['Belts', 'Belt'],
-            'kids-baby' => ['Kids', 'Baby'],
-            'baby-clothing' => ['Baby'],
-            'home-textiles' => ['Home', 'Textiles', 'Bedding'],
         ];
 
         $tags = $tagMap[$slug] ?? [];
-        if (empty($tags)) {
-            $slugLower = strtolower($slug);
-            if (str_contains($slugLower, 'women')) {
-                $tags = ['Women'];
-            } elseif (str_contains($slugLower, 'men')) {
-                $tags = ['Men'];
-            }
-        }
-
         if (empty($tags)) {
             return collect();
         }
@@ -1681,51 +585,11 @@ class PageController extends Controller
         })->values();
     }
 
-    private function filterSaleProducts($products, string $slug)
-    {
-        $slugLower = strtolower($slug);
-        if (!Str::contains($slugLower, 'sale')) {
-            return collect();
-        }
-
-        $needsMen = Str::contains($slugLower, 'men');
-        $needsWomen = Str::contains($slugLower, 'women');
-
-        return $products->filter(function ($product) use ($needsMen, $needsWomen) {
-            $price = (float) ($product->price ?? 0);
-            $compare = (float) ($product->compare_at_price ?? 0);
-            $hasDiscount = $compare > 0 && $compare > $price;
-            if (!$hasDiscount) {
-                return false;
-            }
-
-            $tagList = collect(explode(',', (string) ($product->tags ?? '')))
-                ->map(fn ($tag) => trim($tag))
-                ->filter()
-                ->values();
-            $tagText = strtolower($tagList->implode(' '));
-            $titleText = strtolower((string) ($product->title ?? ''));
-
-            if ($needsMen && !str_contains($tagText, 'men') && !str_contains($titleText, 'men')) {
-                return false;
-            }
-
-            if ($needsWomen && !str_contains($tagText, 'women') && !str_contains($titleText, 'women')) {
-                return false;
-            }
-
-            return true;
-        })->values();
-    }
-
-    private function resolveSidebarCollections(string $slug, ?string $brandKey = null)
+    private function resolveSidebarCollections(string $slug)
     {
         $collections = Collection::query()
             ->withCount('products')
             ->has('products')
-            ->when($brandKey, function ($query) use ($brandKey) {
-                $query->where('brand_key', $brandKey);
-            })
             ->orderBy('title')
             ->get();
 
@@ -1765,25 +629,22 @@ class PageController extends Controller
         return $collections;
     }
 
-    private function resolveSidebarGroups(?string $brandKey = null): array
+    private function resolveSidebarGroups(): array
     {
         $collections = Collection::query()
             ->withCount('products')
             ->has('products')
-            ->when($brandKey, function ($query) use ($brandKey) {
-                $query->where('brand_key', $brandKey);
-            })
             ->orderBy('title')
             ->get();
 
-        $menCollections = $this->collectionsByTag('Men', $brandKey);
+        $menCollections = $this->collectionsByTag('Men');
         if ($menCollections->isEmpty()) {
             $menCollections = $collections->filter(function ($collection) {
                 return Str::contains(strtolower($collection->handle), 'men');
             });
         }
 
-        $womenCollections = $this->collectionsByTag('Women', $brandKey);
+        $womenCollections = $this->collectionsByTag('Women');
         if ($womenCollections->isEmpty()) {
             $womenCollections = $collections->filter(function ($collection) {
                 return Str::contains(strtolower($collection->handle), 'women');
@@ -1796,13 +657,10 @@ class PageController extends Controller
         ];
     }
 
-    private function collectionsByTag(string $tag, ?string $brandKey = null)
+    private function collectionsByTag(string $tag)
     {
         return Collection::query()
             ->withCount('products')
-            ->when($brandKey, function ($query) use ($brandKey) {
-                $query->where('brand_key', $brandKey);
-            })
             ->whereHas('products', function ($query) use ($tag) {
                 $query->whereRaw("(',' || lower(tags) || ',') LIKE ?", ['%,' . strtolower($tag) . ',%']);
             })
@@ -1908,25 +766,37 @@ class PageController extends Controller
             $patterns[$key] = array_values(array_unique($variants));
         }
 
-        $patterns['black'] = array_merge($patterns['black'] ?? [], [
-            'charcoal',
-            'graphite',
-            'jet',
-            'onyx',
-        ]);
-        $patterns['white'] = array_merge($patterns['white'] ?? [], [
-            'off white',
-            'offwhite',
-            'ivory',
-            'cream',
-            'snow',
-        ]);
-        $patterns['red'] = array_merge($patterns['red'] ?? [], [
-            'maroon',
-            'burgundy',
-            'crimson',
-            'scarlet',
-        ]);
+        $patterns['grey'][] = 'gray';
+        $patterns['grey'][] = 'silver';
+        $patterns['grey'][] = 'ash';
+        $patterns['grey'][] = 'slate';
+        $patterns['grey'][] = 'stone';
+        $patterns['grey'][] = 'graphite';
+        $patterns['grey'][] = 'carbon';
+        $patterns['off-white'][] = 'offwhite';
+        $patterns['off-white'][] = 'off white';
+        $patterns['cream'][] = 'ivory';
+        $patterns['cream'][] = 'vanilla';
+        $patterns['cream'][] = 'pastel cream';
+        $patterns['beige'][] = 'sand';
+        $patterns['beige'][] = 'biscuit';
+        $patterns['beige'][] = 'biscuiti';
+        $patterns['beige'][] = 'taupe';
+        $patterns['tan'][] = 'camel';
+        $patterns['purple'][] = 'lavender';
+        $patterns['purple'][] = 'violet';
+        $patterns['purple'][] = 'lilac';
+        $patterns['purple'][] = 'mauve';
+        $patterns['blue'][] = 'denim';
+        $patterns['blue'][] = 'sky';
+        $patterns['blue'][] = 'prussian';
+        $patterns['green'][] = 'sage';
+        $patterns['brown'][] = 'bistre';
+        $patterns['brown'][] = 'wood';
+        $patterns['brown'][] = 'coffee';
+        $patterns['brown'][] = 'chocolate';
+        $patterns['brown'][] = 'mars';
+        $patterns['brown'][] = 'copper';
 
         return $patterns;
     }
@@ -1934,19 +804,34 @@ class PageController extends Controller
     private function colorPalette(): array
     {
         return [
-            'black' => '#111',
-            'white' => '#fff',
-            'red' => '#EA2B20',
+            'black' => '#111111',
+            'white' => '#f8f8f8',
+            'off-white' => '#f4f1e6',
+            'cream' => '#f3ead7',
+            'beige' => '#e6d5b8',
+            'tan' => '#c6a77b',
+            'khaki' => '#b7a37a',
+            'brown' => '#8b5e3c',
+            'grey' => '#8a8f98',
+            'charcoal' => '#3b3b3b',
+            'navy' => '#1f2a44',
+            'blue' => '#2f6db2',
+            'teal' => '#2c7f7c',
+            'green' => '#2f6b3f',
+            'olive' => '#6b6b3f',
+            'red' => '#b91c1c',
+            'maroon' => '#7b1e1e',
+            'pink' => '#d977a1',
+            'purple' => '#6b4f9a',
+            'orange' => '#e38b2c',
+            'yellow' => '#e1c34a',
+            'mustard' => '#c9a227',
         ];
     }
 
-    private function productsByTags(array $tags, int $limit, ?string $brandKey = null)
+    private function productsByTags(array $tags, int $limit)
     {
-        $query = Product::query()
-            ->with('images')
-            ->when($brandKey, function ($query) use ($brandKey) {
-                $query->where('brand_key', $brandKey);
-            });
+        $query = Product::query()->with('images');
         foreach ($tags as $tag) {
             $query->whereRaw("(',' || lower(tags) || ',') LIKE ?", ['%,' . strtolower($tag) . ',%']);
         }
@@ -1954,12 +839,9 @@ class PageController extends Controller
         return $query->orderByDesc('source_created_at')->take($limit)->get();
     }
 
-    private function productsFromCollection(string $handle, int $limit, ?array $tags = null, ?string $brandKey = null)
+    private function productsFromCollection(string $handle, int $limit, ?array $tags = null)
     {
         $collection = Collection::query()
-            ->when($brandKey, function ($query) use ($brandKey) {
-                $query->where('brand_key', $brandKey);
-            })
             ->where('handle', $handle)
             ->with(['products.images'])
             ->first();
@@ -2003,31 +885,26 @@ class PageController extends Controller
                 'price' => 4290,
                 'description' => 'Premium winter fabric with a soft finish and structured drape, ideal for daily wear.',
                 'details' => 'Unstitched • 4.0m fabric • Season: Winter • Care: Dry clean recommended.',
-                'colors' => ['#111', '#EA2B20', '#fff'],
+                'colors' => ['#2b2d31', '#6b7280', '#a3a3a3', '#111111'],
+                'gallery' => [1, 2, 3, 4],
             ],
         ];
 
         if (isset($map[$slug])) {
-            $product = $map[$slug];
-        } else {
-            $title = Str::of($slug)->replace('-', ' ')->title()->value();
-
-            $product = [
-                'name' => $title,
-                'sku' => 'KB-' . strtoupper(Str::of($slug)->replace('-', '')->limit(6, '')->value()),
-                'price' => 4290,
-                'description' => 'Classic winter fabric designed for comfort and durability.',
-                'details' => 'Unstitched • 4.0m fabric • Season: Winter • Care: Dry clean recommended.',
-                'colors' => ['#111', '#EA2B20', '#fff'],
-            ];
+            return $map[$slug];
         }
 
-        $gallery = $product['gallery'] ?? $this->placeholderGallery('product-' . $slug, 4);
-        $product['gallery'] = $gallery;
-        $product['image'] = $product['image'] ?? ($gallery[0]['src'] ?? null);
-        $product['alt_image'] = $product['alt_image'] ?? ($gallery[1]['src'] ?? null);
+        $title = Str::of($slug)->replace('-', ' ')->title()->value();
 
-        return $product;
+        return [
+            'name' => $title,
+            'sku' => 'KB-' . strtoupper(Str::of($slug)->replace('-', '')->limit(6, '')->value()),
+            'price' => 4290,
+            'description' => 'Classic winter fabric designed for comfort and durability.',
+            'details' => 'Unstitched • 4.0m fabric • Season: Winter • Care: Dry clean recommended.',
+            'colors' => ['#2b2d31', '#6b7280', '#c0c0c0', '#f2f2f2'],
+            'gallery' => [1, 2, 3, 4],
+        ];
     }
 
     private function resolveCollectionTitle(string $slug): string
@@ -2059,19 +936,6 @@ class PageController extends Controller
             'women-sale' => 'Women Sale',
             'new-arrivals' => 'New Arrivals',
             'linen25' => 'Linen 25',
-            'outerwear' => 'Outerwear',
-            'activewear' => 'Activewear',
-            'accessories' => 'Accessories',
-            'caps' => 'Caps',
-            'glasses' => 'Glasses',
-            'watches' => 'Watches',
-            'bags' => 'Bags',
-            'scarves' => 'Scarves',
-            'belts' => 'Belts',
-            'kids-baby' => 'Kids & Baby',
-            'baby-clothing' => 'Baby Clothing',
-            'home-textiles' => 'Home Textiles',
-            'all' => 'All Products',
         ];
 
         if (isset($map[$slug])) {
@@ -2090,67 +954,5 @@ class PageController extends Controller
         ];
 
         return $aliases[$slug] ?? null;
-    }
-
-    private function resolveBrandKey(?string $brandKey = null): string
-    {
-        $brands = (array) config('catalog.brands', []);
-        $default = (string) (config('catalog.default_brand')
-            ?? array_key_first($brands)
-            ?? 'default');
-
-        if (!$brandKey) {
-            return $default;
-        }
-
-        return isset($brands[$brandKey]) ? $brandKey : $default;
-    }
-
-    private function brandProfiles(): array
-    {
-        return [
-            'khanabadosh' => [
-                'tagline' => 'Heritage winter fabrics with a premium hand feel.',
-                'tone' => 'heritage',
-            ],
-            'demo-brand' => [
-                'tagline' => 'Studio-driven essentials with clean, modern lines.',
-                'tone' => 'studio',
-            ],
-            'northline' => [
-                'tagline' => 'Performance outerwear engineered for cold climates.',
-                'tone' => 'outdoor',
-            ],
-            'harbour-loom' => [
-                'tagline' => 'Coastal textures, linen blends, and relaxed comfort.',
-                'tone' => 'coastal',
-            ],
-            'sable-atelier' => [
-                'tagline' => 'Minimal tailoring with soft luxe finishes.',
-                'tone' => 'atelier',
-            ],
-        ];
-    }
-
-    private function resolveBrandProfile(string $brandKey): array
-    {
-        $profile = $this->brandProfiles()[$brandKey] ?? [];
-
-        return array_merge([
-            'tagline' => 'Curated seasonal essentials for modern wardrobes.',
-            'tone' => 'classic',
-        ], $profile);
-    }
-
-    private function resolveBrandLabel(string $brandKey): string
-    {
-        $brands = (array) config('catalog.brands', []);
-        $label = $brands[$brandKey]['label'] ?? null;
-
-        if ($label) {
-            return $label;
-        }
-
-        return Str::of($brandKey)->replace('-', ' ')->title()->value();
     }
 }

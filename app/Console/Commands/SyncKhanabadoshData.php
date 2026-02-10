@@ -2,20 +2,19 @@
 
 namespace App\Console\Commands;
 
-use App\Services\CatalogSyncService;
+use App\Services\KhanabadoshSyncService;
 use Illuminate\Console\Command;
 
-class SyncCatalogData extends Command
+class SyncKhanabadoshData extends Command
 {
-    protected $signature = 'catalog:sync {--brand=}';
-    protected $description = 'Sync products and collections from catalog brand JSON feeds';
+    protected $signature = 'khanabadosh:sync';
+    protected $description = 'Sync products and collections from khanabadoshonline.com JSON feeds';
 
-    public function handle(CatalogSyncService $service): int
+    public function handle(KhanabadoshSyncService $service): int
     {
-        $this->info('Starting catalog sync...');
+        $this->info('Starting sync...');
 
-        $brand = $this->option('brand');
-        $summary = $service->sync($brand ? (string) $brand : null);
+        $summary = $service->sync();
 
         $this->table(
             ['Collections', 'Products', 'Variants', 'Images', 'Collection Links'],
@@ -28,7 +27,7 @@ class SyncCatalogData extends Command
             ]]
         );
 
-        $this->info('Catalog sync completed.');
+        $this->info('Sync completed.');
 
         return self::SUCCESS;
     }

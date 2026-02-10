@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\CatalogSyncService;
+use App\Services\KhanabadoshSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -88,9 +88,8 @@ class AdminController extends Controller
             }
         } catch (\Throwable $exception) {
         }
-        $storeName = (string) (config('catalog.store.name') ?? 'Toronto Textile');
-        $bankName = \App\Models\Setting::getValue('bank_name', $storeName . ' Bank');
-        $bankTitle = \App\Models\Setting::getValue('bank_account_title', $storeName);
+        $bankName = \App\Models\Setting::getValue('bank_name', 'Khanabadosh Bank');
+        $bankTitle = \App\Models\Setting::getValue('bank_account_title', 'Khanabadosh Fashion');
         $bankAccount = \App\Models\Setting::getValue('bank_account_number', '0001-2233-4455');
         $bankIban = \App\Models\Setting::getValue('bank_iban', 'PK00KB0000000000000001');
         $bankNote = \App\Models\Setting::getValue('bank_note', 'Send payment to the bank account and upload the transfer screenshot.');
@@ -129,10 +128,9 @@ class AdminController extends Controller
         ]);
     }
 
-    public function sync(Request $request, CatalogSyncService $service): RedirectResponse
+    public function sync(KhanabadoshSyncService $service): RedirectResponse
     {
-        $brand = $request->input('brand');
-        $summary = $service->sync($brand ?: null);
+        $summary = $service->sync();
 
         return redirect()
             ->route('admin.index')

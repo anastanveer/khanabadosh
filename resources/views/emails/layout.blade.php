@@ -9,9 +9,9 @@
     body {
       margin: 0;
       padding: 0;
-      background: #fff;
+      background: #f5f1ea;
       font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-      color: #111;
+      color: #2d2822;
     }
     .preheader {
       display: none !important;
@@ -25,40 +25,27 @@
     }
     .wrapper {
       width: 100%;
-      background: #fff;
+      background: #f5f1ea;
       padding: 24px 0 36px;
     }
     .container {
       width: 100%;
       max-width: 640px;
       margin: 0 auto;
-      background: #fff;
+      background: #ffffff;
       border-radius: 18px;
       overflow: hidden;
-      border: 1px solid rgba(0,0,0,.08);
+      border: 1px solid #eadfce;
     }
     .header {
       padding: 28px 36px 16px;
-      background: rgba(0,0,0,.04);
+      background: #f0e7d8;
       text-align: center;
     }
     .logo {
       width: 160px;
       height: auto;
       display: inline-block;
-    }
-    .logo-text {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: none;
-      font-size: 18px;
-      color: #111;
-    }
-    .logo-text .accent {
-      color: #EA2B20;
     }
     .content {
       padding: 24px 36px 12px;
@@ -72,10 +59,10 @@
     p {
       margin: 0 0 12px;
       line-height: 1.6;
-      color: rgba(0,0,0,.8);
+      color: #3c352b;
     }
     .muted {
-      color: rgba(0,0,0,.6);
+      color: #7a6f61;
       font-size: 14px;
     }
     .section-title {
@@ -83,7 +70,7 @@
       font-size: 16px;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      color: rgba(0,0,0,.7);
+      color: #5a5144;
     }
     .summary {
       width: 100%;
@@ -97,11 +84,11 @@
     .summary .label {
       width: 38%;
       font-weight: 600;
-      color: rgba(0,0,0,.75);
+      color: #4a4338;
     }
     .summary .value {
       text-align: right;
-      color: #111;
+      color: #2f2922;
     }
     .items {
       width: 100%;
@@ -113,15 +100,15 @@
       font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: rgba(0,0,0,.6);
+      color: #7a6f61;
       padding-bottom: 8px;
-      border-bottom: 1px solid rgba(0,0,0,.12);
+      border-bottom: 1px solid #efe3d4;
     }
     .items td {
       padding: 10px 0;
-      border-bottom: 1px solid rgba(0,0,0,.08);
+      border-bottom: 1px solid #f3eadf;
       font-size: 14px;
-      color: #111;
+      color: #2f2922;
     }
     .items td.amount,
     .items th.amount {
@@ -134,8 +121,8 @@
       border-bottom: none;
     }
     .note {
-      background: rgba(0,0,0,.04);
-      border: 1px solid rgba(0,0,0,.12);
+      background: #f9f3ea;
+      border: 1px solid #eadfce;
       border-radius: 12px;
       padding: 14px 16px;
       margin: 18px 0;
@@ -145,8 +132,8 @@
       display: inline-block;
       margin: 8px 0 16px;
       padding: 10px 18px;
-      background: #EA2B20;
-      color: #fff !important;
+      background: #2d2822;
+      color: #ffffff !important;
       text-decoration: none;
       border-radius: 999px;
       font-size: 13px;
@@ -156,11 +143,11 @@
       padding: 18px 36px 28px;
       text-align: center;
       font-size: 12px;
-      color: rgba(0,0,0,.6);
+      color: #8a7d6c;
       line-height: 1.6;
     }
     .footer a {
-      color: #111;
+      color: #6d5f4f;
       text-decoration: none;
     }
     @media (max-width: 640px) {
@@ -194,10 +181,7 @@
           <tr>
             <td class="header">
               <a href="{{ config('app.url') }}" aria-label="{{ config('app.name') }}">
-                <span class="logo-text">
-                  <span>Toronto</span>
-                  <span class="accent">Textile</span>
-                </span>
+                <img src="{{ asset('assets/brand/logo.avif') }}" alt="{{ config('app.name') }}" class="logo">
               </a>
             </td>
           </tr>
@@ -212,7 +196,7 @@
           </tr>
           <tr>
             <td class="footer">
-              <div>Need help? Reach us at <a href="mailto:{{ $catalogStore['support_email'] ?? 'support@torontotextile.ca' }}">{{ $catalogStore['support_email'] ?? 'support@torontotextile.ca' }}</a>.</div>
+              <div>Need help? Reach us at <a href="mailto:info@khanabadoshfashion.ca">info@khanabadoshfashion.ca</a>.</div>
               <div>{{ config('app.name') }} · {{ config('app.url') }}</div>
             </td>
           </tr>

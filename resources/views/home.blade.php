@@ -1,9 +1,6 @@
 @extends('layouts.app')
 
 @section('content')
-  @php
-    $resolvedBrandKey = $brandKey ?? ($catalogDefaultBrand ?? 'toronto-textile');
-  @endphp
   <!-- ===== Hero Slider (Full Width) ===== -->
   <section class="kb-hero">
     <div id="heroCarousel" class="carousel slide carousel-fade kb-hero-slider" data-bs-ride="carousel" data-bs-interval="4000" data-bs-pause="false">
@@ -18,7 +15,7 @@
           <div class="kb-hero-slide kb-ratio-hero">
             <picture>
               <source media="(max-width: 576px)" srcset="{{ asset('assets/hero/mobile/12.webp') }}">
-              <img class="kb-hero-image" src="{{ asset('assets/hero/1.webp') }}" alt="{{ $catalogStore['name'] ?? 'Toronto Textile' }} hero 1">
+              <img class="kb-hero-image" src="{{ asset('assets/hero/1.webp') }}" alt="Khanabadosh hero 1">
             </picture>
           </div>
         </div>
@@ -26,7 +23,7 @@
           <div class="kb-hero-slide kb-ratio-hero">
             <picture>
               <source media="(max-width: 576px)" srcset="{{ asset('assets/hero/mobile/13.webp') }}">
-              <img class="kb-hero-image" src="{{ asset('assets/hero/2.webp') }}" alt="{{ $catalogStore['name'] ?? 'Toronto Textile' }} hero 2">
+              <img class="kb-hero-image" src="{{ asset('assets/hero/2.webp') }}" alt="Khanabadosh hero 2">
             </picture>
           </div>
         </div>
@@ -34,7 +31,7 @@
           <div class="kb-hero-slide kb-ratio-hero">
             <picture>
               <source media="(max-width: 576px)" srcset="{{ asset('assets/hero/mobile/14.webp') }}">
-              <img class="kb-hero-image" src="{{ asset('assets/hero/3.webp') }}" alt="{{ $catalogStore['name'] ?? 'Toronto Textile' }} hero 3">
+              <img class="kb-hero-image" src="{{ asset('assets/hero/3.webp') }}" alt="Khanabadosh hero 3">
             </picture>
           </div>
         </div>
@@ -66,30 +63,6 @@
     </div>
   </section>
 
-  <!-- ===== Brands ===== -->
-  @if (!empty($brands))
-    <section class="py-5 kb-brand-section">
-      <div class="container text-center">
-        <div class="kb-title">Shop by Brand</div>
-        <div class="kb-sub">Trusted labels curated for Canada.</div>
-        <div class="row g-3 mt-3">
-          @foreach ($brands as $brand)
-            <div class="col-12 col-md-4">
-              <a class="kb-brand-card" data-brand="{{ $brand['key'] }}" href="{{ route('brands.show', ['brand' => $brand['key']]) }}">
-                <div class="kb-brand-card-title">{{ $brand['label'] }}</div>
-                <div class="kb-brand-card-meta">{{ $brand['tagline'] ?? 'Curated seasonal essentials.' }}</div>
-                <div class="kb-brand-card-footer">
-                  <span class="kb-brand-count">{{ $brand['count'] ?? 0 }} Items</span>
-                  <div class="kb-brand-card-cta">Shop {{ $brand['label'] }}</div>
-                </div>
-              </a>
-            </div>
-          @endforeach
-        </div>
-      </div>
-    </section>
-  @endif
-
   <!-- ===== New Arrivals ===== -->
   <section class="pb-5">
     <div class="container text-center">
@@ -107,7 +80,6 @@
               $altImage = optional($product->images->sortBy('position')->skip(1)->first())->src;
               $priceValue = $product->effectivePrice();
               $price = \App\Support\CurrencyFormatter::format($priceValue);
-              $productId = $resolvedBrandKey . '::' . $product->handle;
               $compareValue = null;
               if ($product->hasActiveDiscount() && $product->price) {
                   $compareValue = $product->price;
@@ -132,10 +104,10 @@
                     <img class="kb-product-img kb-product-img--alt kb-ratio-card" src="{{ $altImage }}" alt="{{ $product->title }}">
                   @endif
                   <div class="kb-product-actions">
-                    <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $productId }}" aria-label="Add to cart">
+                    <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $product->handle }}" aria-label="Add to cart">
                       <i class="bi bi-bag"></i>
                     </button>
-                    <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $productId }}" aria-label="Wishlist">
+                    <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $product->handle }}" aria-label="Wishlist">
                       <i class="bi bi-heart"></i>
                     </button>
                     <button class="kb-action-btn js-zoom" type="button"
@@ -144,7 +116,7 @@
                       data-image="{{ $image }}"
                       data-description="{{ \Illuminate\Support\Str::limit(strip_tags($product->body_html ?? ''), 220) }}"
                       data-url="{{ route('products.show', ['collection' => 'men-all', 'slug' => $product->handle]) }}"
-                      data-product-id="{{ $productId }}"
+                      data-product-id="{{ $product->handle }}"
                       aria-label="Quick view">
                       <i class="bi bi-zoom-in"></i>
                     </button>
@@ -184,86 +156,6 @@
     </div>
   </section>
 
-  <!-- ===== Khanabadosh Spotlight ===== -->
-  @if (!empty($khanabadoshProducts) && $khanabadoshProducts->count())
-    <section class="pb-5">
-      <div class="container text-center">
-        <div class="kb-title">Khanabadosh Edit</div>
-        <div class="kb-sub">Signature articles from Khanabadosh.</div>
-
-        <div class="row g-4 mt-2">
-          @foreach ($khanabadoshProducts as $product)
-            @php
-              $image = optional($product->images->sortBy('position')->first())->src;
-              $altImage = optional($product->images->sortBy('position')->skip(1)->first())->src;
-              $priceValue = $product->effectivePrice();
-              $price = \App\Support\CurrencyFormatter::format($priceValue);
-              $productId = 'khanabadosh::' . $product->handle;
-              $compareValue = null;
-              if ($product->hasActiveDiscount() && $product->price) {
-                  $compareValue = $product->price;
-              } elseif ($product->compare_at_price && $product->price && $product->compare_at_price > $product->price) {
-                  $compareValue = $product->compare_at_price;
-              }
-              $comparePrice = $compareValue ? \App\Support\CurrencyFormatter::format($compareValue) : null;
-              $badge = \App\Support\ProductBadge::resolve($product, $compareValue);
-            @endphp
-            <div class="col-6 col-md-4 col-lg-3">
-              <div class="kb-product-card position-relative">
-                @if ($badge)
-                  <span class="{{ $badge['class'] }}">{{ $badge['label'] }}</span>
-                @endif
-                <div class="kb-product-media">
-                  <a class="text-decoration-none text-dark" href="{{ route('brands.products.show', ['brand' => 'khanabadosh', 'collection' => 'all', 'slug' => $product->handle]) }}">
-                    @if ($image)
-                      <img class="kb-product-img kb-product-img--main kb-ratio-tall" src="{{ $image }}" alt="{{ $product->title }}">
-                    @else
-                      <div class="kb-ph kb-ratio-tall no-label"></div>
-                    @endif
-                    @if ($altImage)
-                      <img class="kb-product-img kb-product-img--alt kb-ratio-tall" src="{{ $altImage }}" alt="{{ $product->title }}">
-                    @endif
-                  </a>
-                  <div class="kb-product-actions">
-                    <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $productId }}" aria-label="Add to cart">
-                      <i class="bi bi-bag"></i>
-                    </button>
-                    <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $productId }}" aria-label="Wishlist">
-                      <i class="bi bi-heart"></i>
-                    </button>
-                    <button class="kb-action-btn js-zoom" type="button"
-                      data-title="{{ $product->title }}"
-                      data-price="{{ $price }}"
-                      data-image="{{ $image }}"
-                      data-description="{{ \Illuminate\Support\Str::limit(strip_tags($product->body_html ?? ''), 220) }}"
-                      data-url="{{ route('brands.products.show', ['brand' => 'khanabadosh', 'collection' => 'all', 'slug' => $product->handle]) }}"
-                      data-product-id="{{ $productId }}"
-                      aria-label="Quick view">
-                      <i class="bi bi-zoom-in"></i>
-                    </button>
-                  </div>
-                </div>
-                <div class="name">{{ $product->title }}</div>
-                <div class="price">
-                  {{ $price }}
-                  @if ($comparePrice)
-                    <span class="kb-compare-price">{{ $comparePrice }}</span>
-                  @endif
-                </div>
-              </div>
-            </div>
-          @endforeach
-        </div>
-
-        <div class="mt-4">
-          <a class="btn btn-dark px-4 py-2 rounded-3 text-uppercase fw-semibold" style="letter-spacing:.08em;font-size:.8rem;" href="{{ route('brands.show', ['brand' => 'khanabadosh']) }}">
-            Shop Khanabadosh
-          </a>
-        </div>
-      </div>
-    </section>
-  @endif
-
   <!-- ===== Choose the Category + Product Slider ===== -->
   <section class="pb-5">
     <div class="container text-center">
@@ -273,7 +165,6 @@
       <div class="kb-tabs">
         <button class="kb-tab active" type="button" data-tab-target="women">Women</button>
         <button class="kb-tab" type="button" data-tab-target="men">Men</button>
-        <button class="kb-tab" type="button" data-tab-target="accessories">Accessories</button>
       </div>
 
       <div class="kb-tab-panel" data-tab-panel="women">
@@ -288,7 +179,6 @@
                 $altImage = optional($product->images->sortBy('position')->skip(1)->first())->src;
               $priceValue = $product->effectivePrice();
               $price = \App\Support\CurrencyFormatter::format($priceValue);
-              $productId = $resolvedBrandKey . '::' . $product->handle;
                 $compareValue = null;
                 if ($product->hasActiveDiscount() && $product->price) {
                     $compareValue = $product->price;
@@ -313,10 +203,10 @@
                       <img class="kb-product-img kb-product-img--alt kb-ratio-tall" src="{{ $altImage }}" alt="{{ $product->title }}">
                     @endif
                     <div class="kb-product-actions">
-                      <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $productId }}" aria-label="Add to cart">
+                      <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $product->handle }}" aria-label="Add to cart">
                         <i class="bi bi-bag"></i>
                       </button>
-                      <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $productId }}" aria-label="Wishlist">
+                      <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $product->handle }}" aria-label="Wishlist">
                         <i class="bi bi-heart"></i>
                       </button>
                     <button class="kb-action-btn js-zoom" type="button"
@@ -325,7 +215,7 @@
                       data-image="{{ $image }}"
                       data-description="{{ \Illuminate\Support\Str::limit(strip_tags($product->body_html ?? ''), 220) }}"
                       data-url="{{ route('products.show', ['collection' => 'women-all', 'slug' => $product->handle]) }}"
-                      data-product-id="{{ $productId }}"
+                      data-product-id="{{ $product->handle }}"
                       aria-label="Quick view">
                       <i class="bi bi-zoom-in"></i>
                     </button>
@@ -361,7 +251,6 @@
                 $altImage = optional($product->images->sortBy('position')->skip(1)->first())->src;
               $priceValue = $product->effectivePrice();
               $price = \App\Support\CurrencyFormatter::format($priceValue);
-              $productId = $resolvedBrandKey . '::' . $product->handle;
                 $compareValue = null;
                 if ($product->hasActiveDiscount() && $product->price) {
                     $compareValue = $product->price;
@@ -386,10 +275,10 @@
                       <img class="kb-product-img kb-product-img--alt kb-ratio-tall" src="{{ $altImage }}" alt="{{ $product->title }}">
                     @endif
                     <div class="kb-product-actions">
-                      <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $productId }}" aria-label="Add to cart">
+                      <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $product->handle }}" aria-label="Add to cart">
                         <i class="bi bi-bag"></i>
                       </button>
-                      <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $productId }}" aria-label="Wishlist">
+                      <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $product->handle }}" aria-label="Wishlist">
                         <i class="bi bi-heart"></i>
                       </button>
                     <button class="kb-action-btn js-zoom" type="button"
@@ -398,86 +287,13 @@
                       data-image="{{ $image }}"
                       data-description="{{ \Illuminate\Support\Str::limit(strip_tags($product->body_html ?? ''), 220) }}"
                       data-url="{{ route('products.show', ['collection' => 'men-all', 'slug' => $product->handle]) }}"
-                      data-product-id="{{ $productId }}"
+                      data-product-id="{{ $product->handle }}"
                       aria-label="Quick view">
                       <i class="bi bi-zoom-in"></i>
                     </button>
                     </div>
                   </div>
                   <a class="kb-card-link" href="{{ route('products.show', ['collection' => 'men-all', 'slug' => $product->handle]) }}" aria-label="View {{ $product->title }}"></a>
-                  <div class="code">{{ $product->handle }}</div>
-                  <div class="now">
-                    {{ $price }}
-                    @if ($comparePrice)
-                      <span class="kb-compare-price">{{ $comparePrice }}</span>
-                    @endif
-                  </div>
-                </div>
-              </div>
-            @endforeach
-          </div>
-          <button class="kb-slider-btn kb-slider-next" type="button" aria-label="Next">
-            <i class="bi bi-chevron-right"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="kb-tab-panel d-none" data-tab-panel="accessories">
-        <div class="kb-slider" data-slider>
-          <button class="kb-slider-btn kb-slider-prev" type="button" aria-label="Previous">
-            <i class="bi bi-chevron-left"></i>
-          </button>
-          <div class="kb-slider-track">
-            @foreach ($accessoryProducts as $product)
-              @php
-                $image = optional($product->images->sortBy('position')->first())->src;
-                $altImage = optional($product->images->sortBy('position')->skip(1)->first())->src;
-                $priceValue = $product->effectivePrice();
-                $price = \App\Support\CurrencyFormatter::format($priceValue);
-                $productId = $resolvedBrandKey . '::' . $product->handle;
-                $compareValue = null;
-                if ($product->hasActiveDiscount() && $product->price) {
-                    $compareValue = $product->price;
-                } elseif ($product->compare_at_price && $product->price && $product->compare_at_price > $product->price) {
-                    $compareValue = $product->compare_at_price;
-                }
-                $comparePrice = $compareValue ? \App\Support\CurrencyFormatter::format($compareValue) : null;
-                $badge = \App\Support\ProductBadge::resolve($product, $compareValue);
-              @endphp
-              <div class="kb-slide">
-                <div class="kb-product position-relative kb-product-card">
-                  @if ($badge)
-                    <span class="{{ $badge['class'] }}">{{ $badge['label'] }}</span>
-                  @endif
-                  <div class="kb-product-media">
-                    @if ($image)
-                      <img class="kb-product-img kb-product-img--main kb-ratio-tall" src="{{ $image }}" alt="{{ $product->title }}">
-                    @else
-                      <div class="kb-ph kb-ratio-tall" data-size="PRODUCT"></div>
-                    @endif
-                    @if ($altImage)
-                      <img class="kb-product-img kb-product-img--alt kb-ratio-tall" src="{{ $altImage }}" alt="{{ $product->title }}">
-                    @endif
-                    <div class="kb-product-actions">
-                      <button class="kb-action-btn js-cart" type="button" data-product-id="{{ $productId }}" aria-label="Add to cart">
-                        <i class="bi bi-bag"></i>
-                      </button>
-                      <button class="kb-action-btn js-wishlist" type="button" data-product-id="{{ $productId }}" aria-label="Wishlist">
-                        <i class="bi bi-heart"></i>
-                      </button>
-                      <button class="kb-action-btn js-zoom" type="button"
-                        data-title="{{ $product->title }}"
-                        data-price="{{ $price }}"
-                        data-image="{{ $image }}"
-                        data-description="{{ \Illuminate\Support\Str::limit(strip_tags($product->body_html ?? ''), 220) }}"
-                        data-url="{{ route('products.show', ['collection' => 'accessories', 'slug' => $product->handle]) }}"
-                        data-product-id="{{ $productId }}"
-                        aria-label="Quick view">
-                        <i class="bi bi-zoom-in"></i>
-                      </button>
-                    </div>
-                  </div>
-                  <a class="kb-card-link" href="{{ route('products.show', ['collection' => 'accessories', 'slug' => $product->handle]) }}" aria-label="View {{ $product->title }}"></a>
                   <div class="code">{{ $product->handle }}</div>
                   <div class="now">
                     {{ $price }}
@@ -506,7 +322,7 @@
             <i class="bi bi-truck"></i>
             <div>
               <div class="t">FREE SHIPPING</div>
-              <div class="d">Free shipping across Canada</div>
+              <div class="d">Free shipping across Pakistan</div>
             </div>
           </div>
         </div>
@@ -524,7 +340,7 @@
             <i class="bi bi-headset"></i>
             <div>
               <div class="t">ONLINE SUPPORT</div>
-              <div class="d">We support online 24/7</div>
+              <div class="d">We support online 24/7 on day</div>
             </div>
           </div>
         </div>
